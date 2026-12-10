@@ -8,6 +8,8 @@ import (
 	xlua "github.com/xtls/xray-core/common/lua"
 	"github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/features/routing"
+	"github.com/xtls/xray-core/features/routing/dns"
+	routing_session "github.com/xtls/xray-core/features/routing/session"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -167,9 +169,16 @@ func findProcess(ctx routing.Context, finder processFinder) (int, string, string
 	default:
 		return 0, "", "", errors.New("process lookup requires TCP or UDP")
 	}
+	targetCtx := ctx
+	if resolved, ok := ctx.(*dns.ResolvableContext); ok {
+		targetCtx = resolved.Context
+	}
 	targetIP, targetPort := "", uint16(0)
-	if targets := ctx.GetTargetIPs(); len(targets) > 0 {
-		targetIP, targetPort = targets[0].String(), uint16(ctx.GetTargetPort())
+	if s, ok := targetCtx.(*routing_session.Context); ok && s.Outbound != nil {
+		dst := s.Outbound.OriginalTarget
+		if dst.Address != nil && dst.Address.Family().IsIP() {
+			targetIP, targetPort = dst.Address.IP().String(), uint16(dst.Port)
+		}
 	}
 	return finder(network, sources[0].String(), uint16(ctx.GetSourcePort()), targetIP, targetPort)
 }
